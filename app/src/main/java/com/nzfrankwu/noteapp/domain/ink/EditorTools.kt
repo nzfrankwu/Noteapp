@@ -469,3 +469,27 @@ object Smoothing {
         return InkStroke(stroke.id, stroke.tool, stroke.colorArgb, stroke.size, xs, ys, stroke.times, stroke.pressure, stroke.tilt, stroke.orientation, stroke.inputTool)
     }
 }
+
+/**
+ * A picture (or text box) picked by holding a finger on it switches to the lasso so it can be
+ * moved; letting it go switches back to what was in use (3 Dec, the user). Only a finger hold
+ * picks it: the pen's hold is for press-hard erasing.
+ */
+object PicturePick {
+    /** What was in use before the pick: the tool, and whether the T (text box) button was on. */
+    data class Before(val tool: EditorTool, val textMode: Boolean)
+
+    /**
+     * What to remember when a hold picks a picture with [tool] in use: nothing if the lasso
+     * was already chosen, and the first pick's tool when a second picture is picked meanwhile.
+     */
+    fun remember(tool: EditorTool, textMode: Boolean, already: Before?): Before? = when {
+        already != null -> already
+        tool == EditorTool.LASSO -> null
+        else -> Before(tool, textMode)
+    }
+
+    /** The tool to go back to once the picture is let go, or null to stay (another tool was chosen since). */
+    fun restore(current: EditorTool, before: Before?): Before? =
+        before?.takeIf { current == EditorTool.LASSO }
+}

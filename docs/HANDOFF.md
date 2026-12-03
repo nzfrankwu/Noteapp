@@ -1,8 +1,10 @@
 # Handoff: where things stand
 
-_Last updated: 19 Nov 2026 (Noteapp 1.2 released and on the tablet as a fresh install; all tests pass; no Google Play). Nothing is in progress: next session, ask the user what they'd like next. Keep this file current (see CLAUDE.md, "Session handoff notes")._
+_Last updated: 3 Dec 2026 (branch `polish-1.3` from `main`: picture hold is finger-only, and letting a picked picture go returns to the previous tool). Keep this file current (see CLAUDE.md, "Session handoff notes")._
 
 ## Right now
+
+- **Branch `polish-1.3` (3 Dec, working together):** the user asked: (1) only a finger hold picks a picture/text box (the pen's hold triggered it when they meant press-hard erase); (2) when a picked picture is let go (tap off with finger or pen, Delete, Cut…), go back to the tool in use before (and the T mode), not stay on the lasso. Done in `NotebookCanvas` (`EditorViewState.pickedFrom`, restore effect; a pen touch off a picked picture only lets it go, no lasso loop) + `domain/ink/PicturePick` (unit-tested); screen test `NotebookEditorTest.holdingAFingerOnAPicture_picksIt_andTappingOff_goesBackToThePen`. Not on the tablet, not merged, no release yet (would be 1.3, versionCode 4).
 
 - **Repo tidied (19 Nov, the user asked):** planning notes moved to `docs/` (`HANDOFF.md`, `IDEA.md`, `ISSUES.md`), phase plans to `docs/phases/`, old local reports to `docs/reports/`, and `CLAUDE.md` to `.claude/CLAUDE.md`. The top folder holds only the README, `app/`, `site/` and the Gradle files. Code comments still name `PHASE-7.md` etc. by file name; that's fine.
 

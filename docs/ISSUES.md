@@ -94,6 +94,8 @@ None known right now.
 
 ## Done
 
+- **Pictures (3 Dec, the user):** holding the pen on a picture no longer picks it (it stopped press-hard erasing there); a finger hold still does. Letting a picked picture go returns to the tool you had, instead of leaving the lasso on. Pen part checked only in code (test touches are fingers): try it on the tablet.
+
 - **Follow-ups done for 1.2 (19 Nov):** search marks the handwritten line or text box it found (an amber box that fades after a couple of seconds; PDF words were already selected); an ellipse turned with the lasso stays editable (its points sit on its turned axes); after "Import from export", Home shows how the restore went until you tap OK.
 
 - **Website (19 Nov):** redesigned homepage with screenshots, and the privacy page's handwriting-search line, published to `gh-pages`.

@@ -77,6 +77,7 @@ import com.nzfrankwu.noteapp.domain.ink.InkToolSettings
 import com.nzfrankwu.noteapp.domain.ink.PageStrip
 import com.nzfrankwu.noteapp.domain.ink.PressureErase
 import com.nzfrankwu.noteapp.domain.ink.PressHold
+import com.nzfrankwu.noteapp.domain.ink.PicturePick
 import com.nzfrankwu.noteapp.domain.ink.StillTimer
 import com.nzfrankwu.noteapp.domain.ink.Straighten
 import com.nzfrankwu.noteapp.domain.ink.PageText
@@ -223,6 +224,9 @@ class EditorViewState {
     /** A lassoed line or shape whose point is being dragged (7.14): the overlay draws it instead of the selection. */
     var nodeEdit by mutableStateOf<NodeEdit?>(null)
 
+    /** The tool in use before a finger hold picked a picture, to go back to once it's let go (3 Dec). */
+    var pickedFrom by mutableStateOf<PicturePick.Before?>(null)
+
     /** A search match being pointed out (19 Nov): a soft box that fades in and out, see [foundAlpha]. */
     var found by mutableStateOf<FoundMark?>(null)
     var foundAlpha by mutableFloatStateOf(0f)
@@ -361,6 +365,24 @@ fun NotebookCanvas(
     // Latest values for the long-running gesture handler.
     val current by rememberUpdatedState(Snapshot(strip, pages, settings))
     var eraserAt by remember { mutableStateOf<Offset?>(null) }
+
+    // A picture picked by a finger hold switched to the lasso: once it's let go (a tap off it,
+    // Delete, Cut…), go back to the tool from before, unless another tool was chosen since (3 Dec).
+    LaunchedEffect(view, viewModel) {
+        snapshotFlow { view.lasso == null }.collect { released ->
+            if (!released) return@collect
+            val before = view.pickedFrom ?: return@collect
+            view.pickedFrom = null
+            PicturePick.restore(current.settings.tool, before)?.let {
+                viewModel.pickTool(it.tool)
+                view.textMode = it.textMode
+            }
+        }
+    }
+    // Choosing another tool meanwhile means there's nothing to go back to.
+    LaunchedEffect(settings.tool) {
+        if (settings.tool != EditorTool.LASSO) view.pickedFrom = null
+    }
 
     val onStrokesFinished: (Map<androidx.ink.authoring.InProgressStrokeId, Stroke>) -> Unit = remember(viewModel, view) {
         { finished ->
@@ -933,6 +955,8 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.handleGe
         // A text box lies above the pictures, so it's picked first (Phase 5).
         val text = viewModel.textAt(page.id, x, y)
         val image = if (text == null) viewModel.imageAt(page.id, x, y) ?: return false else null
+        // Remember what was in use, to go back to it once the picture is let go (3 Dec).
+        view.pickedFrom = PicturePick.remember(snap.settings.tool, view.textMode, view.pickedFrom)
         if (snap.settings.tool != EditorTool.LASSO) viewModel.pickTool(EditorTool.LASSO)
         view.textMode = false
         onLasso(
@@ -1009,14 +1033,8 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.handleGe
                         while (true) {
                             delay(HOLD_CHECK_MS)
                             if (penId != watchedPen || penMode != PenMode.INK) break
-                            val held = android.os.SystemClock.uptimeMillis() - penDownAt
-                            if (held >= LONG_PRESS_MS && (lastScreen - penStart).getDistance() < TAP_SLOP) {
-                                val c0 = view.camera ?: break
-                                if (selectPictureAt(penStart, snapshot(), c0)) {
-                                    penMode = PenMode.LASSO_MOVE // the next sample is consumed, which cancels the dot
-                                    break
-                                }
-                            }
+                            // (Holding the pen on a picture no longer picks it: only a finger does, so
+                            // a hard press there erases as anywhere else. 3 Dec, the user.)
                             val quiet = android.os.SystemClock.uptimeMillis() - lastPenTime
                             if (quiet < HOLD_CHECK_MS) continue // samples are still arriving
                             val now = snapshot()
@@ -1058,6 +1076,12 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.handleGe
                         tool == EditorTool.LASSO && selected != null && onRotateHandle(change.position, selected, snap, cam) -> PenMode.LASSO_ROTATE
                         tool == EditorTool.LASSO && selected != null && handleAt(change.position, selected, snap, cam)?.also { grabbed = it } != null -> PenMode.LASSO_RESIZE
                         tool == EditorTool.LASSO && selected != null && insideSelection(change.position, selected, snap, cam) -> PenMode.LASSO_MOVE
+                        // A picture picked by a finger hold: touching off it lets it go and goes
+                        // back to the tool from before, without starting a lasso loop (3 Dec).
+                        tool == EditorTool.LASSO && view.pickedFrom != null && selected != null -> {
+                            onLasso(null)
+                            PenMode.BLOCKED
+                        }
                         tool == EditorTool.LASSO -> {
                             onLasso(LassoState.Drawing(pageIndex, listOf(cam.toWorldX(change.position.x)), listOf(cam.toWorldY(change.position.y))))
                             PenMode.LASSO_LOOP

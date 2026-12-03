@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
@@ -547,6 +548,41 @@ class NotebookEditorTest {
 
         compose.onNodeWithTag("undo").performClick()
         compose.waitUntil(5_000) { strokeCount() == 0 }
+    }
+
+    /**
+     * 3 Dec (the user): a finger held on a picture picks it with the lasso; tapping off it lets
+     * it go and goes back to the pen in use. (The pen's own hold no longer picks pictures, so a
+     * hard press there erases; test touches are fingers, so that part is checked on a tablet.)
+     */
+    @Test
+    fun holdingAFingerOnAPicture_picksIt_andTappingOff_goesBackToThePen() {
+        show(InkToolSettings())
+        val red = android.graphics.Bitmap.createBitmap(120, 80, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
+        val picture = runBlocking { com.nzfrankwu.noteapp.data.ImageImport(files).importBitmap(notebookId, red)!! }
+        val image = runBlocking {
+            compose.runOnUiThread { viewModel.copy(emptyList(), listOf(com.nzfrankwu.noteapp.domain.ink.InkImage("i", picture.asset, 0f, 0f, 120f, 80f))) }
+            viewModel.paste(pageId(), 200f, 200f).images.single()
+        }
+        compose.waitForIdle()
+        assertEquals(com.nzfrankwu.noteapp.domain.ink.EditorTool.PEN_1, viewModel.settings.value.tool)
+
+        // Where the picture is on screen: the page is fitted like the editor fits it.
+        val canvas = compose.onNodeWithTag("notebook-canvas").fetchSemanticsNode().size
+        val page = viewModel.pages.value.first()
+        val strip = com.nzfrankwu.noteapp.domain.ink.PageStrip(listOf(page.size(viewModel.notebook.value!!)))
+        val cam = strip.fit(com.nzfrankwu.noteapp.domain.ink.FitMode.DEFAULT, 0, canvas.width.toFloat(), canvas.height.toFloat())
+        val b = image.bounds()
+        val on = Offset(cam.toScreenX(strip.pageLeft(0) + (b[0] + b[2]) / 2), cam.toScreenY(strip.pageTop(0) + (b[1] + b[3]) / 2))
+        compose.onNodeWithTag("notebook-canvas").performTouchInput { longClick(on, durationMillis = 900) }
+        compose.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasTestTag("lasso-menu"), 5_000)
+        assertEquals(com.nzfrankwu.noteapp.domain.ink.EditorTool.LASSO, viewModel.settings.value.tool)
+
+        // A tap well away from it lets it go, and the pen is back.
+        val off = Offset(cam.toScreenX(strip.pageLeft(0) + b[2] + 250f), cam.toScreenY(strip.pageTop(0) + b[3] + 250f))
+        compose.onNodeWithTag("notebook-canvas").performTouchInput { click(off) }
+        compose.waitUntil(5_000) { viewModel.settings.value.tool == com.nzfrankwu.noteapp.domain.ink.EditorTool.PEN_1 }
+        compose.onNodeWithTag("lasso-menu").assertDoesNotExist()
     }
 
     @Test
